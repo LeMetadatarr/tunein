@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3a1](https://github.com/LeMetadatarr/tunein/tree/0.1.3a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.2a4...0.1.3a1)
+
+**Merged pull requests:**
+
+- fix: require Python 3.11 or later [\#33](https://github.com/LeMetadatarr/tunein/pull/33) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.2a4](https://github.com/LeMetadatarr/tunein/tree/0.1.2a4) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.2a3...0.1.2a4)
@@ -112,6 +120,42 @@
 **Fixed bugs:**
 
 - use lists [\#4](https://github.com/LeMetadatarr/tunein/pull/4) ([JarbasAl](https://github.com/JarbasAl))
+
+## [V0.0.3](https://github.com/LeMetadatarr/tunein/tree/V0.0.3) (2023-09-05)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/V0.0.3a2...V0.0.3)
+
+## [V0.0.3a2](https://github.com/LeMetadatarr/tunein/tree/V0.0.3a2) (2023-09-05)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/V0.0.3a1...V0.0.3a2)
+
+## [V0.0.3a1](https://github.com/LeMetadatarr/tunein/tree/V0.0.3a1) (2023-04-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/V0.0.2...V0.0.3a1)
+
+**Fixed bugs:**
+
+- fix voice requests [\#3](https://github.com/LeMetadatarr/tunein/pull/3) ([emphasize](https://github.com/emphasize))
+
+## [V0.0.2](https://github.com/LeMetadatarr/tunein/tree/V0.0.2) (2023-02-19)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/V0.0.2a3...V0.0.2)
+
+## [V0.0.2a3](https://github.com/LeMetadatarr/tunein/tree/V0.0.2a3) (2023-02-19)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/V0.0.2a2...V0.0.2a3)
+
+## [V0.0.2a2](https://github.com/LeMetadatarr/tunein/tree/V0.0.2a2) (2023-02-19)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/56c2fbac974d0781513d86ccd08ab7bab1ea2ccf...V0.0.2a2)
+
+**Implemented enhancements:**
+
+- automations [\#2](https://github.com/LeMetadatarr/tunein/pull/2) ([JarbasAl](https://github.com/JarbasAl))
+
+**Merged pull requests:**
+
+- add featured media [\#1](https://github.com/LeMetadatarr/tunein/pull/1) ([emphasize](https://github.com/emphasize))
 
 
 
