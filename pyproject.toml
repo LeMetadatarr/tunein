@@ -25,7 +25,7 @@ tunein = "tunein.cli:main"
 [project.optional-dependencies]
 anon = ["anon_requests"]
 test = ["pytest", "vcrpy", "pytest-vcr"]
-stealth = ["curl-cffi", "unblock_requests"]
+stealth = ["curl-cffi", "unblock_requests>=0.3.2a1; python_version >= '3.9'"]
 
 [tool.setuptools.dynamic]
 version = {attr = "tunein.version.__version__"}

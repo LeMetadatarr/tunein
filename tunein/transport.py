@@ -8,7 +8,8 @@ which returns a sensible default:
 * If the ``TUNEIN_TRANSPORT`` environment variable is set to
   ``curl_cffi`` *and* the ``curl_cffi`` package is importable, return a
   ``curl_cffi.requests.Session`` impersonating a modern browser.
-* Otherwise, return a plain :class:`requests.Session`.
+* Otherwise, return ``unblock_requests.CloudflareSession`` when that package
+  is installed, else a plain :class:`requests.Session`.
 
 This lets callers opt into a stealthier transport (TLS fingerprint
 matching a real browser) for sites that block stock ``requests``,
@@ -23,7 +24,8 @@ def default_session():
     """Return a default session-shaped HTTP client.
 
     Honours ``TUNEIN_TRANSPORT=curl_cffi`` when ``curl_cffi`` is
-    available; falls back to :class:`requests.Session` otherwise.
+    available; otherwise ``CloudflareSession`` when installed, else
+    :class:`requests.Session`.
     """
     transport = (os.environ.get("TUNEIN_TRANSPORT") or "").strip().lower()
     if transport == "curl_cffi":
@@ -34,8 +36,7 @@ def default_session():
             pass
     try:
         from unblock_requests import CloudflareSession
-        return CloudflareSession(env_prefix="TUNEIN", wayback_fallback=True)
-    except Exception:
-        pass
-    import requests
-    return requests.Session()
+    except ImportError:
+        import requests
+        return requests.Session()
+    return CloudflareSession(env_prefix="TUNEIN", wayback_fallback=True)
