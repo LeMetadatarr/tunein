@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2a4](https://github.com/LeMetadatarr/tunein/tree/0.1.2a4) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.2a3...0.1.2a4)
+
+**Merged pull requests:**
+
+- ci: run the release-label workflow on pull\_request [\#31](https://github.com/LeMetadatarr/tunein/pull/31) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.2a3](https://github.com/LeMetadatarr/tunein/tree/0.1.2a3) (2026-09-01)
 
 [Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.2a2...0.1.2a3)
