@@ -1,121 +1,76 @@
-# Dataset products
+# Station data
+<!-- agent-hint
+covers: enrich, to_release, external ids and writing JSON lines
+source: tunein/__init__.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: api.md
+-->
 
-The `tunein` package is an unofficial Python client for the TuneIn radio
-catalogue. It can produce a JSONL dataset of internet radio stations. Each
-station may expose multiple stream URLs, so one TuneIn station can yield one or
-more dataset rows.
+## Details
 
-## What this repo produces
+`enrich=True` on a search, or `station.enrich()` on one station, reads `Describe.ashx` and adds what TuneIn has to `station.raw`: for example `genre_name`, `language`, `location`, `call_sign`, `slogan`, `frequency`, `band`, `twitter_id` and `tunein_url`. A value that the station already has stays. A failed details request raises nothing.
 
-A dataset of radio station streams. The client searches TuneIn's OPML/JSON
-endpoints, resolves playable stream URLs, and optionally enriches each station
-with metadata from `Describe.ashx` (genre, language, country, call-sign,
-slogan, frequency, band, logo, and more). Rows are emitted as plain
-dictionaries ready for JSONL output or conversion to `mediavocab.Release`
-objects.
+```python
+from tunein import TuneIn
 
-## Dataset format
-
-One JSON object per line. One row per station stream.
-
-Common fields:
-
-| Field | Type | Description |
-| ----- | ---- | ----------- |
-| `title` | string | Station display title or current track label. |
-| `artist` | string | Station name or owner label. |
-| `description` | string | Station subtext or description. |
-| `image` | string | Station logo URL. |
-| `stream` | string | Resolved playable stream URL. |
-| `bitrate` | integer \| null | Stream bitrate, when declared. |
-| `media_type` | string | Stream codec or container, e.g. `aac`, `mp3`. |
-| `url` | string | OPML `Tune.ashx` URL for the station. |
-| `station_id` | string | TuneIn station identifier. |
-| `genre_id` | string \| null | TuneIn genre identifier. |
-| `genre_name` | string \| null | Human-readable genre. |
-| `language` | string \| null | ISO-639-1 language code when mapped. |
-| `country` | string \| null | ISO-3166-1 alpha-2 country code when mapped. |
-| `location` | string \| null | Station location string. |
-| `call_sign` | string \| null | Broadcast call sign. |
-| `slogan` | string \| null | Station slogan. |
-| `frequency` | string \| null | Broadcast frequency. |
-| `band` | string \| null | Broadcast band, e.g. `FM`. |
-| `is_music` | boolean \| null | Whether TuneIn classifies the station as music. |
-| `has_schedule` | boolean \| null | Whether TuneIn reports schedule support. |
-| `tunein_url` | string \| null | Public TuneIn web URL. |
-| `logo` | string \| null | Logo URL from `Describe.ashx`. |
-| `content_classification` | string \| null | TuneIn content classification. |
-| `twitter_id` | string \| null | Station Twitter handle. |
-| `current_track` | string \| null | Now-playing label, when present. |
-| `formats` | string \| null | Declared format list. |
-| `reliability` | string \| null | TuneIn reliability score. |
-
-Example row:
-
-```json
-{
-  "title": "BBC Radio 4",
-  "artist": "BBC",
-  "description": "Talk and current affairs",
-  "image": "https://example.com/r4.png",
-  "stream": "https://stream.example.com/r4.aac",
-  "bitrate": 128,
-  "media_type": "aac",
-  "url": "http://opml.radiotime.com/Tune.ashx?id=s25419",
-  "station_id": "s25419",
-  "genre_name": "News",
-  "language": "en",
-  "country": "GB",
-  "location": "London, UK",
-  "call_sign": "BBC R4",
-  "slogan": "Inquisitive speech radio"
-}
+station = TuneIn.search("demo radio")[0]
+station.enrich()
+print(station.raw["genre_name"], "|", station.raw["location"])
 ```
 
-## How to generate it
+```text
+Jazz | London, UK
+```
 
-Search TuneIn with enrichment enabled and write each station's dictionary to a
-JSONL file.
+## mediavocab
+
+`station.to_release()` gives a `Release` with the stream mode continuous, for a `Work` of the type radio. `uri` is the stream, `codec` the media type and `bitrate` the bit rate. `audio_channels` is `stereo` unless `raw` says otherwise.
+
+| Work field | From |
+| :--- | :--- |
+| `title` | `station.title` |
+| `aka` | `call_sign` and `name`, when they differ from the title |
+| `content_genres` | `genre_name`, mapped to a mediavocab genre when known |
+| `programme_format` | `genre_name` when it names news, talk or sports. The genre list is then empty. |
+| `language` | `language`, as a two-letter code when the name is known |
+| `country` | `country`, else the end of `location` |
+
+`external_ids` holds `tunein_station_id`, `tunein_url` (the stream list URL), `tunein_logo_url` and, with details, `tunein_web_url`. There is no schedule: the current track has no start or end time, and stays in `work.extra["current_track"]`.
+
+```python
+from tunein import TuneIn
+
+release = TuneIn.search("demo radio", enrich=True)[0].to_release()
+work = release.work
+print(work.title, work.country, work.language, work.content_genres, work.aka)
+print(release.uri, release.codec, release.bitrate)
+```
+
+```text
+Demo Radio GB en ['jazz'] ['DEMO']
+https://example.org/s1.aac aac 128
+```
+
+## JSON lines
+
+`station.dict` does not hold the details. To keep them, write `station.raw`.
 
 ```python
 import json
 from tunein import TuneIn
 
-with open("tunein_stations.jsonl", "w", encoding="utf-8") as fh:
-    for query in ("jazz", "news", "classical", "sports"):
-        for station in TuneIn.search(query, enrich=True):
-            fh.write(json.dumps(station.dict, ensure_ascii=False) + "\n")
+with open("stations.jsonl", "w", encoding="utf-8") as file:
+    for station in TuneIn.search("demo radio", enrich=True):
+        file.write(json.dumps(station.raw, ensure_ascii=False) + "\n")
+
+row = json.loads(open("stations.jsonl", encoding="utf-8").readline())
+print(row["title"], row["stream"], row["genre_name"])
 ```
 
-For richer, normalised output, convert each station to a `mediavocab.Release`:
-
-```python
-from tunein import TuneIn
-
-for station in TuneIn.search("BBC Radio 4", enrich=True):
-    release = station.to_release()
-    print(release.uri, release.codec, release.bitrate)
+```text
+Demo Radio https://example.org/s1.aac Jazz
 ```
 
-To list local/featured stations instead of searching:
-
-```python
-for station in TuneIn.featured(enrich=True):
-    print(station.title, station.stream)
-```
-
-## Worth publishing on Hugging Face?
-
-Yes. A harvested TuneIn dataset is a structured media-metadata product: radio
-station identities, stream endpoints, genres, languages and countries. It is
-useful for media-player catalogues, recommendation engines, and speech/audio
-research that needs labelled radio sources. When published, it fits the
-`media-metadata` collection alongside other LeMetadatarr sources.
-
-## ML tasks served
-
-- Station genre, language and country classification.
-- Audio-stream metadata linking and duplicate detection.
-- Retrieval and RAG for radio-station questions.
-- Named entity recognition on station names, call signs and locations.
-- Recommendation and playlist construction by genre or region.
+---
+[← Prev](api.md) · [Home](index.md)
