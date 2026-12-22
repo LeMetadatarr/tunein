@@ -68,6 +68,18 @@ class TestHelpers:
     def test_country_from_location_unknown(self):
         assert _country_from_location("Foo, Mars") == ""
 
+    def test_country_from_location_bare_iso_code(self):
+        # Regression: Describe.ashx returns bare ISO-3166-1 alpha-2 codes
+        # for US stations (e.g. "Seattle-Tacoma, US"), distinct from the
+        # full country names used elsewhere ("Köln, Germany"). Verified
+        # against live Describe.ashx responses for KUOW (s35932) and
+        # KEXP.
+        assert _country_from_location("Seattle-Tacoma, US") == "US"
+        assert _country_from_location("New York, US") == "US"
+
+    def test_country_from_location_bare_iso_code_case_insensitive(self):
+        assert _country_from_location("Somewhere, gb") == "GB"
+
     def test_language_to_iso_empty(self):
         assert _language_to_iso("") == ""
 
@@ -239,40 +251,30 @@ class TestGetStreamUrls:
             out = TuneIn.get_stream_urls("http://opml?id=s1")
         assert out == []
 
-    def test_pls_fallback_extracts_file1(self):
-        # First call: returns body with .pls station; second call fetches pls.
+    def test_pls_url_returned_verbatim(self):
+        # The client returns upstream results as-is: a .pls playlist URL
+        # is passed straight through (resolving it to a direct stream is a
+        # consumer concern). Only one upstream call is made — the client
+        # never fetches the .pls itself. The URL below is the real shape
+        # TuneIn returns for KUOW (s35932), query string and all.
+        pls_url = ("https://playerservices.streamtheworld.com/pls/"
+                   "KUOWFM_HIGH_MP3.pls?DIST=TuneIn&TGT=TuneIn&"
+                   "partnertok=abc.def.ghi")
         ok_json = MagicMock()
         ok_json.raise_for_status.return_value = None
         ok_json.json.return_value = {"body": [
-            {"url": "http://x/playlist.pls", "bitrate": 128, "media_type": "mp3"},
+            {"url": pls_url, "bitrate": 96, "media_type": "mp3"},
         ]}
-        pls = MagicMock()
-        pls.text = "[playlist]\nFile1=http://stream.example/audio.mp3\nLength1=-1\n"
 
         calls = {"n": 0}
         def fake_get(url, *a, **kw):
             calls["n"] += 1
-            if calls["n"] == 1:
-                return ok_json
-            return pls
+            return ok_json
 
         with patch("tunein.requests.get", side_effect=fake_get):
-            out = TuneIn.get_stream_urls("http://opml?id=s1")
-        assert out[0]["url"] == "http://stream.example/audio.mp3"
-
-    def test_pls_no_file1_keeps_url(self):
-        ok_json = MagicMock()
-        ok_json.raise_for_status.return_value = None
-        ok_json.json.return_value = {"body": [
-            {"url": "http://x/playlist.pls", "bitrate": 64, "media_type": "mp3"},
-        ]}
-        pls = MagicMock()
-        pls.text = "[playlist]\nNumberOfEntries=0\n"
-
-        seq = [ok_json, pls]
-        with patch("tunein.requests.get", side_effect=lambda *a, **kw: seq.pop(0)):
-            out = TuneIn.get_stream_urls("http://opml?id=s1")
-        assert out[0]["url"] == "http://x/playlist.pls"
+            out = TuneIn.get_stream_urls("http://opml?id=s35932")
+        assert out[0]["url"] == pls_url
+        assert calls["n"] == 1  # no extra fetch to unwrap the .pls
 
 
 # --- TuneIn.search / featured / _get_stations branches --------------------
