@@ -13,7 +13,7 @@ dependencies = [
 license = {text = "Apache-2.0"}
 authors = [{name = "JarbasAI", email = "jarbasai@mailfence.com"}]
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 keywords = ["TuneIn", "internet radio"]
 
 [project.urls]
