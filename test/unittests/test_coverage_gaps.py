@@ -248,8 +248,8 @@ class TestGetStreamUrls:
         bad = MagicMock()
         bad.raise_for_status.side_effect = requests.exceptions.RequestException("bad")
         with patch("tunein.requests.get", return_value=bad):
-            out = TuneIn.get_stream_urls("http://opml?id=s1")
-        assert out == []
+            with pytest.raises(requests.exceptions.RequestException):
+                TuneIn.get_stream_urls("http://opml?id=s1")
 
     def test_pls_url_returned_verbatim(self):
         # The client returns upstream results as-is: a .pls playlist URL

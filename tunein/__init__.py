@@ -1,8 +1,27 @@
+import logging
+import os
 from urllib.parse import urlparse, urlunparse, parse_qs
 
 import requests
 from tunein.parse import fuzzy_match
 from tunein.transport import default_session
+
+
+LOG = logging.getLogger(__name__)
+
+
+class TuneInError(RuntimeError):
+    """The server gave a reply that cannot be read."""
+
+
+def _body(data) -> list:
+    """The ``body`` list of an OPML reply."""
+    head = data.get("head") if isinstance(data, dict) else None
+    status = str(head.get("status", "200")) if isinstance(head, dict) else "200"
+    body = data.get("body") if isinstance(data, dict) else None
+    if status != "200" or not isinstance(body, list):
+        raise TuneInError(f"no result list in the reply: {str(data)[:200]}")
+    return body
 
 
 def _get_session(session=None):
@@ -22,6 +41,8 @@ def _get_session(session=None):
     """
     if session is not None:
         return session
+    if os.environ.get("TUNEIN_TRANSPORT"):
+        return default_session()
     return requests
 
 
@@ -175,11 +196,11 @@ class TuneInStation:
 
     @property
     def title(self):
-        return self.raw.get("title", "")
+        return self.raw.get("title") or ""
 
     @property
     def artist(self):
-        return self.raw.get("artist", "")
+        return self.raw.get("artist") or ""
 
     @property
     def bit_rate(self):
@@ -195,7 +216,7 @@ class TuneInStation:
 
     @property
     def description(self):
-        return self.raw.get("description", "")
+        return self.raw.get("description") or ""
 
     @property
     def stream(self):
@@ -465,18 +486,16 @@ class TuneIn:
             url_str = urlunparse(
                 _url._replace(scheme=scheme, query=_url.query + "&render=json")
             )
-            res = sess.get(url_str, timeout=10)
             try:
+                res = sess.get(url_str, timeout=10)
                 res.raise_for_status()
                 break
-            except requests.exceptions.RequestException:
-                continue
+            except Exception as exc:  # requests and curl_cffi share no base class
+                error = exc
         else:
-            return []
+            raise error
 
-        stations = res.json().get("body") or []
-        if not isinstance(stations, list):
-            return []
+        stations = _body(res.json())
 
         # Return upstream URLs verbatim. A .pls (or .m3u) URL is a playlist
         # container; resolving it to a direct stream is a consumer concern,
@@ -492,7 +511,8 @@ class TuneIn:
             timeout=10,
         )
         res.raise_for_status()
-        stations = res.json().get("body", [{}])[0].get("children", [])
+        body = _body(res.json())
+        stations = body[0].get("children", []) if body else []
         return list(cls._get_stations(stations, enrich=enrich, session=sess))
 
     @classmethod
@@ -510,12 +530,13 @@ class TuneIn:
             timeout=10,
         )
         res.raise_for_status()
-        stations = res.json().get("body", [])
+        stations = _body(res.json())
         return list(cls._get_stations(stations, query, enrich=enrich, session=sess))
 
     @classmethod
     def _get_stations(cls, stations, query: str = "", enrich: bool = False, session=None):
         sess = _get_session(session)
+        errors, answered = [], False
         for entry in stations:
             if (
                 entry.get("key") == "unavailable"
@@ -523,7 +544,13 @@ class TuneIn:
                 or entry.get("item") != "station"
             ):
                 continue
-            streams = cls.get_stream_urls(entry["URL"], session=sess)
+            try:
+                streams = cls.get_stream_urls(entry["URL"], session=sess)
+            except Exception as exc:
+                errors.append(exc)
+                LOG.warning("no stream for %r: %s", entry.get("text"), exc)
+                continue
+            answered = True
             # Preload Describe.ashx once per station (not per stream).
             details: dict = {}
             if enrich:
@@ -569,3 +596,5 @@ class TuneIn:
                     if details.get(k) and not raw.get(k):
                         raw[k] = details[k]
                 yield TuneInStation(raw, session=sess)
+        if errors and not answered:
+            raise errors[0]
