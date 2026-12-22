@@ -34,9 +34,23 @@ def default_session():
             return curl_requests.Session(impersonate="chrome")
         except ImportError:
             pass
+    import requests
     try:
         from unblock_requests import CloudflareSession
     except ImportError:
-        import requests
         return requests.Session()
-    return CloudflareSession(env_prefix="TUNEIN", wayback_fallback=True)
+
+    class Session(CloudflareSession):
+        """Raise ``curl_cffi`` network errors as ``requests`` exceptions."""
+
+        def request(self, method, url, **kwargs):
+            try:
+                return super().request(method, url, **kwargs)
+            except requests.RequestException:
+                raise
+            except OSError as e:
+                # curl_cffi errors are OSError subclasses
+                error = requests.Timeout if "Timeout" in type(e).__name__ else requests.ConnectionError
+                raise error(e) from e
+
+    return Session(env_prefix="TUNEIN", wayback_fallback=True)

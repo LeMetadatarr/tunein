@@ -29,7 +29,7 @@ def test_extra_present_selects_cloudflare_session(monkeypatch):
     monkeypatch.delenv("TUNEIN_TRANSPORT", raising=False)
     _install(monkeypatch, FakeCloudflare)
     session = default_session()
-    assert type(session) is FakeCloudflare
+    assert isinstance(session, FakeCloudflare)
     assert session.kwargs == {"env_prefix": "TUNEIN", "wayback_fallback": True}
 
 def test_extra_absent_selects_fallback(monkeypatch):
@@ -39,11 +39,12 @@ def test_extra_absent_selects_fallback(monkeypatch):
     assert type(session) is requests.Session
 
 def test_construction_error_is_not_hidden(monkeypatch):
-    def broken(**kwargs):
-        raise ValueError("bad configuration")
+    class Broken(requests.Session):
+        def __init__(self, **kwargs):
+            raise ValueError("bad configuration")
 
     monkeypatch.delenv("TUNEIN_TRANSPORT", raising=False)
-    _install(monkeypatch, broken)
+    _install(monkeypatch, Broken)
     with pytest.raises(ValueError, match="bad configuration"):
         default_session()
 
@@ -67,3 +68,21 @@ def test_injected_session_wins(monkeypatch):
     _install(monkeypatch, forbidden)
     mine = requests.Session()
     assert TuneIn(session=mine).session is mine
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("ConnectionError", requests.ConnectionError),
+    ("DNSError", requests.ConnectionError),
+    ("ReadTimeout", requests.Timeout),
+])
+def test_curl_errors_are_requests_exceptions(monkeypatch, name, expected):
+    error = type(name, (OSError,), {})
+
+    class Failing(FakeCloudflare):
+        def request(self, method, url, **kwargs):
+            raise error("curl failed")
+
+    monkeypatch.delenv("TUNEIN_TRANSPORT", raising=False)
+    _install(monkeypatch, Failing)
+    with pytest.raises(expected):
+        default_session().get("http://tunein.invalid")
