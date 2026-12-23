@@ -58,6 +58,7 @@ A made-up show | Local Demo
 | :--- | :--- |
 | The list request fails with an HTTP error status | `requests.HTTPError` |
 | The list reply reports an error or holds no result list | `tunein.TuneInError` |
+| The list reply is not JSON | `requests.exceptions.JSONDecodeError` |
 | No station matches | `[]` |
 | A connection error on the list request | A `requests` exception |
 | The stream request fails for some stations | Those stations are left out, and a warning is logged |

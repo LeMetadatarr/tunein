@@ -9,7 +9,7 @@ see: api.md
 
 ## Details
 
-`enrich=True` on a search, or `station.enrich()` on one station, reads `Describe.ashx` and adds what TuneIn has to `station.raw`: for example `genre_name`, `language`, `location`, `call_sign`, `slogan`, `frequency`, `band`, `twitter_id` and `tunein_url`. A value that the station already has stays. A failed details request raises nothing.
+`enrich=True` on a search, or `station.enrich()` on one station, reads `Describe.ashx` and adds what TuneIn has to `station.raw`: for example `genre_name`, `language`, `location`, `call_sign`, `slogan`, `frequency`, `band`, `twitter_id`, `is_music`, `has_schedule`, `content_classification` and `tunein_url`. A value that the station already has stays. A failed details request raises nothing.
 
 ```python
 from tunein import TuneIn
@@ -36,7 +36,7 @@ Jazz | London, UK
 | `language` | `language`, as a two-letter code when the name is known |
 | `country` | `country`, else the end of `location` |
 
-`external_ids` holds `tunein_station_id`, `tunein_url` (the stream list URL), `tunein_logo_url` and, with details, `tunein_web_url`. There is no schedule: the current track has no start or end time, and stays in `work.extra["current_track"]`.
+`external_ids` holds `tunein_station_id`, `tunein_url` (the stream list URL), `tunein_logo_url` and, with details, `tunein_web_url`. There is no schedule: the current track has no start or end time, and stays in `work.extra["current_track"]`. When TuneIn has them, `work.extra` also holds `description`, `location`, `slogan`, `frequency`, `band`, `twitter_id` and `content_classification`.
 
 ```python
 from tunein import TuneIn
@@ -54,7 +54,7 @@ https://example.org/s1.aac aac 128
 
 ## JSON lines
 
-`station.dict` does not hold the details. To keep them, write `station.raw`.
+`station.dict` does not hold the details. To keep them, write `station.raw`, which also holds `url`, `genre_id`, `formats` and `reliability`.
 
 ```python
 import json
