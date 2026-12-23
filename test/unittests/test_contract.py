@@ -375,3 +375,66 @@ def test_a_search_warns_once_about_details(caplog):
     with caplog.at_level(logging.WARNING):
         assert len(TuneIn.search("x", session=session, enrich=True)) == 3
     assert len(caplog.records) == 1 and "3" in caplog.text
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_bases_that_python_cannot_join(call):
+    class Solid(RuntimeError):
+        __slots__ = ("extra",)
+
+    first = Solid("down")
+    error = raised(call, first)
+    assert type(error).__name__ == "Unavailable" and error.__cause__ is first
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_an_error_that_is_wrapped_two_times_can_be_pickled(call):
+    once = raised(call, requests.ConnectionError("down"))
+    twice = raised(call, once)
+    assert isinstance(twice, requests.ConnectionError)
+    for twin in (pickle.loads(pickle.dumps(twice)), copy.copy(twice), copy.deepcopy(twice)):
+        assert type(twin) is type(twice) and str(twin) == str(twice)
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_too_many_redirects_keeps_the_reply(call):
+    answer = reply(302)
+    error = raised(call, requests.TooManyRedirects("loop", response=answer))
+    assert isinstance(error, requests.TooManyRedirects)
+    assert (error.status, error.response) == (302, answer)
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_an_error_of_a_hook_keeps_the_reply(call):
+    answer = reply(503, headers={"Retry-After": "7"})
+    error = raised(call, requests.HTTPError("hook", response=answer))
+    assert (error.status, error.retry_after, error.response) == (503, 7.0, answer)
+
+
+def test_a_reply_that_is_not_json_keeps_the_parts_of_the_parser_error():
+    error = raised("search", reply(content=b"no json"))
+    assert isinstance(error, requests.JSONDecodeError)
+    for twin in (error, pickle.loads(pickle.dumps(error)), copy.deepcopy(error)):
+        assert (twin.doc, twin.pos) == ("no json", 0) and twin.msg
+    assert "no json" not in str(error)
+
+
+@pytest.mark.parametrize("fails", [requests.ConnectionError("x"), reply(500)])
+def test_a_password_in_the_url_is_not_in_the_message(fails):
+    with pytest.raises(TuneInError) as info:
+        TuneIn.get_stream_urls("http://user:secretpw@host/Tune.ashx", session=Session(tune=fails))
+    assert "secretpw" not in str(info.value) and "host" in str(info.value)
+
+
+@pytest.mark.parametrize("name", ["InvalidURL", "InvalidHeader"])
+def test_a_wrong_url_or_header_of_curl_cffi_is_left_as_it_is(name):
+    wrong = type(name, (OSError, ValueError), {"__module__": "curl_cffi.requests.exceptions"})("bad")
+    with pytest.raises(ValueError) as info:
+        TuneIn.search("x", session=Session(wrong))
+    assert info.value is wrong
+
+
+def test_a_number_is_still_a_query():
+    session = Session()
+    assert TuneIn.search(95.8, session=session)
+    assert session.sent[0][1]["query"] == 95.8
