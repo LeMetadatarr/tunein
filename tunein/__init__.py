@@ -569,10 +569,13 @@ class TuneIn:
                     except Exception:
                         details = {}
             for stream in streams:
+                if not stream.get("url"):
+                    LOG.warning("a stream of %r has no url, left out", entry.get("text"))
+                    continue
                 raw = {
                     "stream": stream["url"],
                     "bitrate": stream.get("bitrate"),
-                    "media_type": stream["media_type"],
+                    "media_type": stream.get("media_type"),
                     "url": entry["URL"],
                     "title": entry.get("current_track") or entry.get("text"),
                     "artist": entry.get("text"),
