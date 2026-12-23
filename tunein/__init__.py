@@ -550,6 +550,10 @@ class TuneIn:
                 errors.append(exc)
                 LOG.warning("no stream for %r: %s", entry.get("text"), exc)
                 continue
+            if streams and not any(stream.get("url") for stream in streams):
+                errors.append(TuneInError(f"no stream of {entry.get('text')!r} has a url"))
+                LOG.warning("%s", errors[-1])
+                continue
             answered = True
             # Preload Describe.ashx once per station (not per stream).
             details: dict = {}
@@ -569,10 +573,13 @@ class TuneIn:
                     except Exception:
                         details = {}
             for stream in streams:
+                if not stream.get("url"):
+                    LOG.warning("a stream of %r has no url, left out", entry.get("text"))
+                    continue
                 raw = {
                     "stream": stream["url"],
                     "bitrate": stream.get("bitrate"),
-                    "media_type": stream["media_type"],
+                    "media_type": stream.get("media_type"),
                     "url": entry["URL"],
                     "title": entry.get("current_track") or entry.get("text"),
                     "artist": entry.get("text"),
