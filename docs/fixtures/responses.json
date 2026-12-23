@@ -1,0 +1,102 @@
+[
+ {
+  "url": "https://opml.radiotime.com/Search.ashx",
+  "query": {
+   "formats": "mp3,aac,ogg,html,hls",
+   "render": "json",
+   "query": "demo radio"
+  },
+  "status": 200,
+  "body": {
+   "body": [
+    {
+     "element": "outline",
+     "type": "audio",
+     "item": "station",
+     "text": "Demo Radio",
+     "URL": "http://opml.radiotime.com/Tune.ashx?id=s1",
+     "guide_id": "s1",
+     "subtext": "A made-up station",
+     "image": "https://example.org/logo.png"
+    }
+   ]
+  }
+ },
+ {
+  "url": "http://opml.radiotime.com/Tune.ashx?id=s1&render=json",
+  "query": null,
+  "status": 200,
+  "body": {
+   "body": [
+    {
+     "element": "audio",
+     "url": "https://example.org/s1.aac",
+     "bitrate": 128,
+     "media_type": "aac"
+    }
+   ]
+  }
+ },
+ {
+  "url": "http://opml.radiotime.com/Describe.ashx",
+  "query": {
+   "id": "s1",
+   "render": "json"
+  },
+  "status": 200,
+  "body": {
+   "body": [
+    {
+     "name": "Demo Radio",
+     "call_sign": "DEMO",
+     "genre_name": "Jazz",
+     "language": "English",
+     "location": "London, UK"
+    }
+   ]
+  }
+ },
+ {
+  "url": "http://opml.radiotime.com/Browse.ashx",
+  "query": {
+   "formats": "mp3,aac,ogg,html,hls",
+   "render": "json",
+   "c": "local"
+  },
+  "status": 200,
+  "body": {
+   "body": [
+    {
+     "children": [
+      {
+       "element": "outline",
+       "type": "audio",
+       "item": "station",
+       "text": "Local Demo",
+       "URL": "http://opml.radiotime.com/Tune.ashx?id=s2",
+       "guide_id": "s2",
+       "subtext": "A made-up station",
+       "image": "https://example.org/logo.png",
+       "current_track": "A made-up show"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "url": "http://opml.radiotime.com/Tune.ashx?id=s2&render=json",
+  "query": null,
+  "status": 200,
+  "body": {
+   "body": [
+    {
+     "element": "audio",
+     "url": "https://example.org/s2.aac",
+     "bitrate": 128,
+     "media_type": "aac"
+    }
+   ]
+  }
+ }
+]
