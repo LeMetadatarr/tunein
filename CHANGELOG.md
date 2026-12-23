@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.5a1](https://github.com/LeMetadatarr/tunein/tree/0.1.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.4a2...0.1.5a1)
+
+**Merged pull requests:**
+
+- fix: keep a search when a stream has no bit rate [\#41](https://github.com/LeMetadatarr/tunein/pull/41) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.4a2](https://github.com/LeMetadatarr/tunein/tree/0.1.4a2) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.4a1...0.1.4a2)
