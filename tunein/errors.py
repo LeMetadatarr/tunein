@@ -41,8 +41,14 @@ class UnreadableReply(TuneInError, ValueError):
 
 def _restore(kind: type, error: type, args: tuple) -> BaseException:
     """An unpickled or copied error of the class that :func:`_also` makes."""
-    cls = _also(kind, error)
-    exc = cls.__new__(cls, *args)
+    return _blank(_also(kind, error), args)
+
+
+def _blank(cls: type, args: tuple) -> BaseException:
+    """An instance with *args*, and no ``__init__``: that of the parser class
+    asks for more than a message."""
+    # CPython refuses RuntimeError.__new__ for a class that is an OSError too
+    exc = OSError.__new__(cls) if issubclass(cls, OSError) else cls.__new__(cls)
     exc.args = args
     return exc
 
@@ -64,9 +70,7 @@ def _also(kind: type, error: type) -> type:
 
 def raised(kind: type, error: BaseException, message: str, **state) -> BaseException:
     """A *kind* with *message* that is also of the class of *error*."""
-    cls = _also(kind, type(error))
-    exc = cls.__new__(cls, message)
-    exc.args = (message,)
+    exc = _blank(_also(kind, type(error)), (message,))
     exc.__dict__.update({"response": None, "request": None},
                         **getattr(error, "__dict__", {}))
     exc.__dict__.update(state)
