@@ -48,7 +48,8 @@ class Search:
         if not stations:
             print(f"No results for {self._args.station}")
             sys.exit(1)
-        stations.sort(key=lambda x: (x["match"], x["bit_rate"]), reverse=True)
+        # a station without a bit rate comes after those with one
+        stations.sort(key=lambda x: (x["match"], x["bit_rate"] is not None, x["bit_rate"] or 0), reverse=True)
         for station in stations:
             station["title"] = self._printable(station["title"])
             station["artist"] = self._printable(station["artist"])
