@@ -38,7 +38,7 @@ A made-up show | Local Demo
 | :--- | :--- |
 | `title` | The current track or show when TuneIn sends one, else the station name |
 | `artist` | The station name |
-| `description` | The subtitle of the entry |
+| `description` | The subtitle of the entry, or `""` |
 | `image` | Logo URL |
 | `stream` | Stream URL. It can be a playlist, and it can hold a token that expires. |
 | `bit_rate` | kbit/s |
@@ -57,12 +57,14 @@ A made-up show | Local Demo
 | Case | Result |
 | :--- | :--- |
 | The list request fails with an HTTP error status | `requests.HTTPError` |
+| The list reply reports an error or holds no result list | `tunein.TuneInError` |
 | No station matches | `[]` |
-| A connection error on any request | A `requests` exception, and no results |
-| The stream request of a station gets an error status | The station is left out without an error ([issue 35](https://github.com/LeMetadatarr/tunein/issues/35)) |
+| A connection error on the list request | A `requests` exception |
+| The stream request fails for some stations | Those stations are left out, and a warning is logged |
+| The stream requests fail for all stations | The exception of the first one |
 | A details request fails | The station has no details |
 
-Each request has a timeout of 10 seconds.
+Every request has a timeout of 10 seconds.
 
 ## Sessions and proxies
 
@@ -82,7 +84,7 @@ print(client.search_stations("demo radio"))
 [Demo Radio]
 ```
 
-The extra `stealth` installs `curl_cffi`. With `TUNEIN_TRANSPORT=curl_cffi`, the methods of a client object without a session use a `curl_cffi` session that imitates Chrome. The class calls and the command ignore the variable ([issue 36](https://github.com/LeMetadatarr/tunein/issues/36)). The exceptions of that session are `curl_cffi.requests.exceptions` classes, not `requests` classes.
+The extra `stealth` installs `curl_cffi`. With `TUNEIN_TRANSPORT=curl_cffi`, each call without a session uses a `curl_cffi` session that imitates Chrome, and so does the command. The exceptions of that session are `curl_cffi.requests.exceptions` classes, not `requests` classes.
 
 ---
 [← Prev](index.md) · [Home](index.md) · [Next →](dataset.md)

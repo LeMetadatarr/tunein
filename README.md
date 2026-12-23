@@ -20,7 +20,7 @@ You need Python 3.11 or later. Give `--prerelease=allow`, because a plain instal
 ```bash
 uv venv
 source .venv/bin/activate
-uv pip install --prerelease=allow "tunein>=0.1.3a1"
+uv pip install --prerelease=allow "tunein>=0.1.4a1"
 ```
 
 To install from a clone instead:
