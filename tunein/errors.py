@@ -52,12 +52,16 @@ def _blank(cls: type, args: tuple) -> BaseException:
     return exc
 
 
-@lru_cache(maxsize=None)
 def _also(kind: type, error: type) -> type:
+    """:func:`_join`, for an *error* that this module joined before too."""
+    # join its other class, not the joined one, so that the error still pickles
+    return _join(kind, vars(error).get("_joined", error))
+
+
+@lru_cache(maxsize=None)
+def _join(kind: type, error: type) -> type:
     """*kind* as a subclass of *error* too, so ``except error`` catches it, or
     *kind* alone when Python cannot join the two."""
-    # an error of this module again: join its other class, not the joined one
-    error = vars(error).get("_joined", error)
     if issubclass(kind, error):
         return kind
 
