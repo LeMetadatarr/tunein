@@ -5,7 +5,6 @@ the error of ``requests`` or of the parser.
 """
 from __future__ import annotations
 
-import json
 import time
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
@@ -55,17 +54,26 @@ def _blank(cls: type, args: tuple) -> BaseException:
 
 @lru_cache(maxsize=None)
 def _also(kind: type, error: type) -> type:
-    """*kind* as a subclass of *error* too, so ``except error`` catches it."""
+    """*kind* as a subclass of *error* too, so ``except error`` catches it, or
+    *kind* alone when Python cannot join the two."""
+    # an error of this module again: join its other class, not the joined one
+    error = vars(error).get("_joined", error)
     if issubclass(kind, error):
         return kind
 
     def reduce(self):
-        return _restore, (kind, error, self.args), self.__dict__
+        state = dict(self.__dict__)
+        if isinstance(self, OSError):  # these are not in the __dict__
+            state.update(errno=self.errno, strerror=self.strerror, filename=self.filename)
+        return _restore, (kind, error, self.args), state
 
     # __str__: KeyError and UnicodeError do not print a plain message
-    return type(kind.__name__, (kind, error), {
-        "__module__": __name__, "__reduce__": reduce,
-        "__str__": lambda self: str(self.args[0])})
+    try:
+        return type(kind.__name__, (kind, error), {
+            "__module__": __name__, "__reduce__": reduce, "_joined": error,
+            "__str__": lambda self: str(self.args[0])})
+    except TypeError:
+        return kind
 
 
 def raised(kind: type, error: BaseException, message: str, **state) -> BaseException:
@@ -74,6 +82,8 @@ def raised(kind: type, error: BaseException, message: str, **state) -> BaseExcep
     exc.__dict__.update({"response": None, "request": None},
                         **getattr(error, "__dict__", {}))
     exc.__dict__.update(state)
+    if isinstance(error, OSError):
+        exc.errno, exc.strerror, exc.filename = error.errno, error.strerror, error.filename
     return exc
 
 
@@ -81,14 +91,16 @@ def _is_transport(error: BaseException) -> bool:
     """A failure to get a reply. A wrong URL or argument is not one."""
     if isinstance(error, ValueError):
         return False
-    # curl_cffi is optional, and its errors are no subclass of those of requests
-    return isinstance(error, OSError) or type(error).__module__.startswith("curl_cffi")
+    # RuntimeError: a session such as that of unblock_requests raises it for a
+    # challenge. curl_cffi is optional, and its errors are not those of requests
+    return (isinstance(error, (OSError, RuntimeError))
+            or type(error).__module__.startswith("curl_cffi"))
 
 
 def _retry_after(response) -> float | None:
     """The seconds that ``Retry-After`` asks for, given as a number or a date."""
     header = str(getattr(response, "headers", {}).get("Retry-After") or "").strip()
-    if header.isdigit():
+    if header.isdecimal():
         return float(header)
     try:
         return max(0.0, parsedate_to_datetime(header).timestamp() - time.time())
@@ -104,11 +116,14 @@ def ask(what: str, send, url: str, **kwargs):
     except Exception as exc:
         response = getattr(exc, "response", None)
         status = getattr(response, "status_code", None)
-        if status is None:
+        # curl_cffi gives a reply of status 0 or 200 with a transport error
+        if status is None or status < 400:
             if not _is_transport(exc):
                 raise
-            raise raised(Unavailable, exc, f"{what}: {type(exc).__name__}") from exc
-        html = ("html" in response.headers.get("Content-Type", "")
+            # a redirect status says why, 0 and 200 of curl_cffi say nothing
+            raise raised(Unavailable, exc, f"{what}: {type(exc).__name__}",
+                         status=status if status and status >= 300 else None) from exc
+        html = ("html" in getattr(response, "headers", {}).get("Content-Type", "")
                 or _is_block_page(response))
         kind = AccessDenied if status in (401, 403) and not html else Unavailable
         raise raised(kind, exc, f"{what}: HTTP {status}", status=status,
@@ -129,8 +144,6 @@ def json_of(what: str, response):
     """The JSON of *response*."""
     try:
         data = response.json()
-        # Infinity, NaN and a depth over the limit of Python are not JSON
-        json.dumps(data, allow_nan=False)
     except (ValueError, OverflowError, RecursionError) as exc:
         if _is_block_page(response):
             raise raised(Unavailable, exc, f"{what}: a block page",

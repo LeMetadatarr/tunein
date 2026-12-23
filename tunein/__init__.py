@@ -23,18 +23,20 @@ def _body(what: str, response) -> list:
     return body
 
 
+def _limit(timeout: float) -> dict:
+    """The ``timeout`` argument for a method that a caller can override: none
+    when it is the default, so that an override without it still works."""
+    return {} if timeout == 10 else {"timeout": timeout}
+
+
 def _details(sess, url, sid, name, timeout) -> dict:
-    """What ``Describe.ashx`` has for a station. A failure gives {} and a warning."""
+    """What ``Describe.ashx`` has for a station."""
     what = f"details of {name!r}"
-    try:
-        response = ask(what, sess.get, url,
-                       params={"id": sid, "render": "json"}, timeout=timeout)
-        body = _body(what, response)
-        if body and not isinstance(body[0], dict):
-            raise UnreadableReply(f"{what}: not an object")
-    except Exception as exc:  # best effort: the station stays without them
-        LOG.warning("no details: %s", exc)
-        return {}
+    response = ask(what, sess.get, url,
+                   params={"id": sid, "render": "json"}, timeout=timeout)
+    body = _body(what, response)
+    if body and not isinstance(body[0], dict):
+        raise UnreadableReply(f"{what}: not an object")
     return body[0] if body else {}
 
 
@@ -293,8 +295,12 @@ class TuneInStation:
         sid = self.station_id
         if not sid:
             return self
-        details = _details(_get_session(self._session), TuneIn.describe_url, sid,
-                           self.title, timeout)
+        try:
+            details = _details(_get_session(self._session), TuneIn.describe_url, sid,
+                               self.title, timeout)
+        except Exception as exc:  # best effort: the station stays without them
+            LOG.warning("no details: %s", exc)
+            return self
 
         # Merge — never clobber values the search payload already gave us.
         merge_keys = (
@@ -476,15 +482,15 @@ class TuneIn:
     # ------------------------------------------------------------------
     def search_stations(self, query, enrich: bool = False):
         return type(self).search(query, enrich=enrich, session=self.session,
-                                 timeout=self.timeout)
+                                 **_limit(self.timeout))
 
     def featured_stations(self, enrich: bool = False):
         return type(self).featured(enrich=enrich, session=self.session,
-                                   timeout=self.timeout)
+                                   **_limit(self.timeout))
 
     def stream_urls(self, url):
         return type(self).get_stream_urls(url, session=self.session,
-                                          timeout=self.timeout)
+                                          **_limit(self.timeout))
 
     @classmethod
     def get_stream_urls(cls, url, session=None, timeout: float = 10):
@@ -495,7 +501,7 @@ class TuneIn:
                 _url._replace(scheme=scheme, query=_url.query + "&render=json")
             )
             # the id only: the query can hold a token
-            what = f"streams of {parse_qs(_url.query).get('id', [_url.netloc])[0]!r}"
+            what = f"streams of {parse_qs(_url.query).get('id', [_url.hostname])[0]!r}"
             try:
                 res = ask(what, sess.get, url_str, timeout=timeout)
                 break
@@ -523,7 +529,7 @@ class TuneIn:
         except (AttributeError, TypeError) as exc:
             raise raised(UnreadableReply, exc, f"{what}: no list of stations") from exc
         return list(cls._get_stations(stations, enrich=enrich, session=sess,
-                                      timeout=timeout))
+                                      **_limit(timeout)))
 
     @classmethod
     def search(cls, query, enrich: bool = False, session=None, timeout: float = 10):
@@ -539,13 +545,14 @@ class TuneIn:
                   data={**cls.stnd_query, **{"query": query}}, timeout=timeout)
         stations = _body(what, res)
         return list(cls._get_stations(stations, query, enrich=enrich, session=sess,
-                                      timeout=timeout))
+                                      **_limit(timeout)))
 
     @classmethod
     def _get_stations(cls, stations, query: str = "", enrich: bool = False, session=None,
                       timeout: float = 10):
         sess = _get_session(session)
         errors, answered = [], False
+        failed_details = []
         for entry in stations:
             try:
                 if (
@@ -555,15 +562,22 @@ class TuneIn:
                 ):
                     continue
                 url = entry["URL"]
-                streams = cls.get_stream_urls(url, session=sess, timeout=timeout)
-            except TuneInError as exc:
-                errors.append(exc)
-                LOG.warning("no stream for %r: %s", entry.get("text"), exc)
-                continue
-            except Exception as exc:  # an entry of another shape
+                if not isinstance(url, str):
+                    raise TypeError("the URL of a station is not a text")
+            except (AttributeError, KeyError, TypeError) as exc:
                 errors.append(raised(UnreadableReply, exc, "a station entry cannot be read"))
                 errors[-1].__cause__ = exc
                 LOG.warning("skipped: %s (%s)", errors[-1], type(exc).__name__)
+                continue
+            try:
+                streams = cls.get_stream_urls(url, session=sess, **_limit(timeout))
+            except Exception as exc:  # requests and curl_cffi share no base class
+                error = exc
+                if isinstance(exc, ValueError) and not isinstance(exc, TuneInError):
+                    error = raised(UnreadableReply, exc, "the URL of a station is wrong")
+                    error.__cause__ = exc
+                errors.append(error)
+                LOG.warning("no stream for %r: %s", entry.get("text"), error)
                 continue
             playable = [stream for stream in streams
                         if isinstance(stream, dict) and stream.get("url")]
@@ -578,7 +592,11 @@ class TuneIn:
             if enrich:
                 sid = entry.get("guide_id") or entry.get("preset_id")
                 if sid:
-                    details = _details(sess, cls.describe_url, sid, entry.get("text"), timeout)
+                    try:
+                        details = _details(sess, cls.describe_url, sid,
+                                           entry.get("text"), timeout)
+                    except Exception as exc:  # best effort, one warning for all
+                        failed_details.append(exc)
             for stream in playable:
                 raw = {
                     "stream": stream["url"],
@@ -607,5 +625,8 @@ class TuneIn:
                     if details.get(k) and not raw.get(k):
                         raw[k] = details[k]
                 yield TuneInStation(raw, session=sess)
+        if failed_details:
+            LOG.warning("no details for %d stations, the first: %s",
+                        len(failed_details), failed_details[0])
         if errors and not answered:
             raise errors[0]

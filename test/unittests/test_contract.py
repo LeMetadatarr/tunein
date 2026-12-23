@@ -438,3 +438,11 @@ def test_a_number_is_still_a_query():
     session = Session()
     assert TuneIn.search(95.8, session=session)
     assert session.sent[0][1]["query"] == 95.8
+
+
+def test_a_station_with_a_wrong_url_is_an_unreadable_reply():
+    session = Session({"body": [station(URL="http://[broken")]})
+    with pytest.raises(TuneInError) as info:
+        TuneIn.search("x", session=session)
+    assert type(info.value).__name__ == "UnreadableReply"
+    assert isinstance(info.value, ValueError)

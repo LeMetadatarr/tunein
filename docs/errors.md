@@ -16,11 +16,11 @@ A failed call raises one of these classes. All of them are subclasses of `TuneIn
 | `UnreadableReply` | The reply is not JSON, has another layout, or holds no station that can be read. It is also a `ValueError` | `response`, for a reply that cannot be parsed |
 | `NotFound` | No call raises it. A search without a match gives `[]` | |
 
-Each error is also of the class of the error that caused it. So `except requests.ConnectionError`, `except requests.HTTPError`, `except requests.JSONDecodeError` and `except ValueError` catch what they describe. The first error is the `__cause__`. The message names the call and the item. The `__cause__` of a request error can hold the full URL.
+Each error is also of the class of the error that caused it. So `except requests.ConnectionError`, `except requests.HTTPError`, `except requests.JSONDecodeError` and `except ValueError` catch what they describe. The first error is the `__cause__`. The message names the call. A user name and password in a URL are not in the message. The `__cause__` of a request error can hold the full URL.
 
 `retry_after` comes from the `Retry-After` header of a 429 or a 503. The client does not wait and does not try again.
 
-A wrong URL given to `get_stream_urls` raises a `ValueError` that is not a `TuneInError`.
+A wrong URL given to `get_stream_urls` raises a `ValueError` that is not a `TuneInError`. `None` or `bytes` as the URL raise `TypeError`.
 
 ```python
 from tunein import TuneIn, TuneInError, Unavailable

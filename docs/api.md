@@ -82,7 +82,7 @@ print(client.search_stations("demo radio"))
 [Demo Radio]
 ```
 
-The extra `stealth` installs `curl_cffi`. With `TUNEIN_TRANSPORT=curl_cffi`, each call without a session uses a `curl_cffi` session that imitates Chrome, and so does the command. The exceptions of that session are `curl_cffi.requests.exceptions` classes, not `requests` classes.
+The extra `stealth` installs `curl_cffi`. With `TUNEIN_TRANSPORT=curl_cffi`, each call without a session uses a `curl_cffi` session that imitates Chrome, and so does the command. An error of that session is a `tunein` class that is also the `curl_cffi.requests.exceptions` class that the session raised.
 
 ---
 [← Prev](index.md) · [Home](index.md) · [Next →](dataset.md)
