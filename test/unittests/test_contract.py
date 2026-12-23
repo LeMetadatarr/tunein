@@ -447,3 +447,11 @@ def test_a_station_with_a_wrong_url_is_an_unreadable_reply():
         TuneIn.search("x", session=session)
     assert type(info.value).__name__ == "UnreadableReply"
     assert isinstance(info.value, ValueError)
+
+
+@pytest.mark.parametrize("call", CALLS)
+@pytest.mark.parametrize("first", [requests.RequestException("down"), OSError("down"),
+                                   OSError(5, "down")])
+def test_the_text_of_an_error_is_the_message(call, first):
+    error = raised(call, first)
+    assert str(error).endswith(f": {type(first).__name__}")

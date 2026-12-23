@@ -29,6 +29,9 @@ class Unavailable(TuneInError, requests.RequestException):
     status: int | None = None
     retry_after: float | None = None
 
+    def __str__(self) -> str:  # not the "[Errno ...]" form of OSError
+        return str(self.args[0]) if self.args else ""
+
 
 class AccessDenied(Unavailable):
     """HTTP 401 or 403 without a block page."""
