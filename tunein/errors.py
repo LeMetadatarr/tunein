@@ -1,0 +1,135 @@
+"""The errors of this package.
+
+Each error is also the error that a caller caught before for that failure:
+the error of ``requests`` or of the parser.
+"""
+from __future__ import annotations
+
+import json
+import time
+from email.utils import parsedate_to_datetime
+from functools import lru_cache
+
+import requests
+
+
+class TuneInError(RuntimeError):
+    """Base class of every error that this package raises."""
+
+
+class NotFound(TuneInError, requests.HTTPError):
+    """TuneIn answered that the item does not exist.
+
+    No call raises it: a search without a match gives an empty list.
+    """
+
+
+class Unavailable(TuneInError, requests.RequestException):
+    """No usable answer: time limit, connection, 429, 5xx or a block page."""
+
+    status: int | None = None
+    retry_after: float | None = None
+
+
+class AccessDenied(Unavailable):
+    """HTTP 401 or 403 without a block page."""
+
+
+class UnreadableReply(TuneInError, ValueError):
+    """The reply is not what the call expects."""
+
+
+def _restore(kind: type, error: type, args: tuple) -> BaseException:
+    """An unpickled or copied error of the class that :func:`_also` makes."""
+    cls = _also(kind, error)
+    exc = cls.__new__(cls, *args)
+    exc.args = args
+    return exc
+
+
+@lru_cache(maxsize=None)
+def _also(kind: type, error: type) -> type:
+    """*kind* as a subclass of *error* too, so ``except error`` catches it."""
+    if issubclass(kind, error):
+        return kind
+
+    def reduce(self):
+        return _restore, (kind, error, self.args), self.__dict__
+
+    # __str__: KeyError and UnicodeError do not print a plain message
+    return type(kind.__name__, (kind, error), {
+        "__module__": __name__, "__reduce__": reduce,
+        "__str__": lambda self: str(self.args[0])})
+
+
+def raised(kind: type, error: BaseException, message: str, **state) -> BaseException:
+    """A *kind* with *message* that is also of the class of *error*."""
+    cls = _also(kind, type(error))
+    exc = cls.__new__(cls, message)
+    exc.args = (message,)
+    exc.__dict__.update({"response": None, "request": None},
+                        **getattr(error, "__dict__", {}))
+    exc.__dict__.update(state)
+    return exc
+
+
+def _is_transport(error: BaseException) -> bool:
+    """A failure to get a reply. A wrong URL or argument is not one."""
+    if isinstance(error, ValueError):
+        return False
+    # curl_cffi is optional, and its errors are no subclass of those of requests
+    return isinstance(error, OSError) or type(error).__module__.startswith("curl_cffi")
+
+
+def _retry_after(response) -> float | None:
+    """The seconds that ``Retry-After`` asks for, given as a number or a date."""
+    header = str(getattr(response, "headers", {}).get("Retry-After") or "").strip()
+    if header.isdigit():
+        return float(header)
+    try:
+        return max(0.0, parsedate_to_datetime(header).timestamp() - time.time())
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def ask(what: str, send, url: str, **kwargs):
+    """The reply of ``send(url)``, when its HTTP status is a success."""
+    try:
+        response = send(url, **kwargs)
+        response.raise_for_status()
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        status = getattr(response, "status_code", None)
+        if status is None:
+            if not _is_transport(exc):
+                raise
+            raise raised(Unavailable, exc, f"{what}: {type(exc).__name__}") from exc
+        html = "html" in response.headers.get("Content-Type", "")
+        kind = AccessDenied if status in (401, 403) and not html else Unavailable
+        raise raised(kind, exc, f"{what}: HTTP {status}", status=status,
+                     response=response,
+                     retry_after=_retry_after(response) if status in (429, 503) else None
+                     ) from exc
+    return response
+
+
+def _is_block_page(response) -> bool:
+    if getattr(response, "headers", {}).get("cf-mitigated"):
+        return True
+    text = getattr(response, "text", "")
+    return "challenge-form" in text or "<title>Just a moment" in text
+
+
+def json_of(what: str, response):
+    """The JSON of *response*."""
+    try:
+        data = response.json()
+        # Infinity, NaN and a depth over the limit of Python are not JSON
+        json.dumps(data, allow_nan=False)
+    except (ValueError, OverflowError, RecursionError) as exc:
+        if _is_block_page(response):
+            raise raised(Unavailable, exc, f"{what}: a block page",
+                         status=response.status_code, response=response) from exc
+        raise raised(UnreadableReply, exc, f"{what}: the reply is not JSON",
+                     response=response) from exc
+    return data

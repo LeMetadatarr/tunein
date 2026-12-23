@@ -3,6 +3,8 @@ import os
 from urllib.parse import urlparse, urlunparse, parse_qs
 
 import requests
+from tunein.errors import (AccessDenied, NotFound, TuneInError, Unavailable,
+                           UnreadableReply, ask, json_of, raised)
 from tunein.parse import fuzzy_match
 from tunein.transport import default_session
 
@@ -10,18 +12,30 @@ from tunein.transport import default_session
 LOG = logging.getLogger(__name__)
 
 
-class TuneInError(RuntimeError):
-    """The server gave a reply that cannot be read."""
-
-
-def _body(data) -> list:
+def _body(what: str, response) -> list:
     """The ``body`` list of an OPML reply."""
+    data = json_of(what, response)
     head = data.get("head") if isinstance(data, dict) else None
     status = str(head.get("status", "200")) if isinstance(head, dict) else "200"
     body = data.get("body") if isinstance(data, dict) else None
     if status != "200" or not isinstance(body, list):
-        raise TuneInError(f"no result list in the reply: {str(data)[:200]}")
+        raise UnreadableReply(f"{what}: no result list in the reply")
     return body
+
+
+def _details(sess, url, sid, name, timeout) -> dict:
+    """What ``Describe.ashx`` has for a station. A failure gives {} and a warning."""
+    what = f"details of {name!r}"
+    try:
+        response = ask(what, sess.get, url,
+                       params={"id": sid, "render": "json"}, timeout=timeout)
+        body = _body(what, response)
+        if body and not isinstance(body[0], dict):
+            raise UnreadableReply(f"{what}: not an object")
+    except Exception as exc:  # best effort: the station stays without them
+        LOG.warning("no details: %s", exc)
+        return {}
+    return body[0] if body else {}
 
 
 def _get_session(session=None):
@@ -268,31 +282,19 @@ class TuneInStation:
                 pass
         return ""
 
-    def enrich(self) -> "TuneInStation":
+    def enrich(self, timeout: float = 10) -> "TuneInStation":
         """Fetch ``Describe.ashx`` for the station and merge richer
         metadata (genre, language, location, call-sign, slogan,
         is_music, has_schedule, tunein_url) into ``self.raw``.
 
-        Returns ``self`` so callers can chain. Any HTTP failure is
-        swallowed — enrichment is best-effort.
+        Returns ``self`` so callers can chain. Enrichment is best-effort:
+        a failure raises nothing and logs a warning.
         """
         sid = self.station_id
         if not sid:
             return self
-        try:
-            sess = _get_session(self._session)
-            res = sess.get(
-                "http://opml.radiotime.com/Describe.ashx",
-                params={"id": sid, "render": "json"},
-                timeout=10,
-            )
-            res.raise_for_status()
-            body = res.json().get("body") or []
-            if not body:
-                return self
-            details = body[0]
-        except Exception:
-            return self
+        details = _details(_get_session(self._session), TuneIn.describe_url, sid,
+                           self.title, timeout)
 
         # Merge — never clobber values the search payload already gave us.
         merge_keys = (
@@ -445,13 +447,16 @@ class TuneIn:
     describe_url = "http://opml.radiotime.com/Describe.ashx"
     stnd_query = {"formats": "mp3,aac,ogg,html,hls", "render": "json"}
 
-    def __init__(self, session=None):
-        """Optional ``session`` is any object exposing ``get``/``post``
+    def __init__(self, session=None, timeout: float = 10):
+        """*timeout* is the time limit of one request, in seconds.
+
+        Optional ``session`` is any object exposing ``get``/``post``
         in the :mod:`requests` ``Session`` style. If omitted, a default
         session (see :func:`tunein.transport.default_session`) is built
         lazily and reused.
         """
         self._session = session
+        self.timeout = timeout
 
     @property
     def session(self):
@@ -470,32 +475,36 @@ class TuneIn:
     # ``TuneIn(session=s).search("jazz")`` and have ``s`` reused.
     # ------------------------------------------------------------------
     def search_stations(self, query, enrich: bool = False):
-        return type(self).search(query, enrich=enrich, session=self.session)
+        return type(self).search(query, enrich=enrich, session=self.session,
+                                 timeout=self.timeout)
 
     def featured_stations(self, enrich: bool = False):
-        return type(self).featured(enrich=enrich, session=self.session)
+        return type(self).featured(enrich=enrich, session=self.session,
+                                   timeout=self.timeout)
 
     def stream_urls(self, url):
-        return type(self).get_stream_urls(url, session=self.session)
+        return type(self).get_stream_urls(url, session=self.session,
+                                          timeout=self.timeout)
 
     @classmethod
-    def get_stream_urls(cls, url, session=None):
+    def get_stream_urls(cls, url, session=None, timeout: float = 10):
         sess = _get_session(session)
         _url = urlparse(url)
         for scheme in ("http", "https"):
             url_str = urlunparse(
                 _url._replace(scheme=scheme, query=_url.query + "&render=json")
             )
+            # the id only: the query can hold a token
+            what = f"streams of {parse_qs(_url.query).get('id', [_url.netloc])[0]!r}"
             try:
-                res = sess.get(url_str, timeout=10)
-                res.raise_for_status()
+                res = ask(what, sess.get, url_str, timeout=timeout)
                 break
             except Exception as exc:  # requests and curl_cffi share no base class
                 error = exc
         else:
             raise error
 
-        stations = _body(res.json())
+        stations = _body(what, res)
 
         # Return upstream URLs verbatim. A .pls (or .m3u) URL is a playlist
         # container; resolving it to a direct stream is a consumer concern,
@@ -503,20 +512,21 @@ class TuneIn:
         return stations
 
     @classmethod
-    def featured(cls, enrich: bool = False, session=None):
+    def featured(cls, enrich: bool = False, session=None, timeout: float = 10):
         sess = _get_session(session)
-        res = sess.post(
-            cls.featured_url,
-            data={**cls.stnd_query, **{"c": "local"}},
-            timeout=10,
-        )
-        res.raise_for_status()
-        body = _body(res.json())
-        stations = body[0].get("children", []) if body else []
-        return list(cls._get_stations(stations, enrich=enrich, session=sess))
+        what = "featured stations"
+        res = ask(what, sess.post, cls.featured_url,
+                  data={**cls.stnd_query, **{"c": "local"}}, timeout=timeout)
+        body = _body(what, res)
+        try:
+            stations = list(body[0].get("children", [])) if body else []
+        except (AttributeError, TypeError) as exc:
+            raise raised(UnreadableReply, exc, f"{what}: no list of stations") from exc
+        return list(cls._get_stations(stations, enrich=enrich, session=sess,
+                                      timeout=timeout))
 
     @classmethod
-    def search(cls, query, enrich: bool = False, session=None):
+    def search(cls, query, enrich: bool = False, session=None, timeout: float = 10):
         """Search TuneIn.
 
         ``enrich=True`` issues an extra ``Describe.ashx`` call per
@@ -524,35 +534,43 @@ class TuneIn:
         rich metadata. Off by default to keep the fast path cheap.
         """
         sess = _get_session(session)
-        res = sess.post(
-            cls.search_url,
-            data={**cls.stnd_query, **{"query": query}},
-            timeout=10,
-        )
-        res.raise_for_status()
-        stations = _body(res.json())
-        return list(cls._get_stations(stations, query, enrich=enrich, session=sess))
+        what = f"search {query!r}"
+        res = ask(what, sess.post, cls.search_url,
+                  data={**cls.stnd_query, **{"query": query}}, timeout=timeout)
+        stations = _body(what, res)
+        return list(cls._get_stations(stations, query, enrich=enrich, session=sess,
+                                      timeout=timeout))
 
     @classmethod
-    def _get_stations(cls, stations, query: str = "", enrich: bool = False, session=None):
+    def _get_stations(cls, stations, query: str = "", enrich: bool = False, session=None,
+                      timeout: float = 10):
         sess = _get_session(session)
         errors, answered = [], False
         for entry in stations:
-            if (
-                entry.get("key") == "unavailable"
-                or entry.get("type") != "audio"
-                or entry.get("item") != "station"
-            ):
-                continue
             try:
-                streams = cls.get_stream_urls(entry["URL"], session=sess)
-            except Exception as exc:
+                if (
+                    entry.get("key") == "unavailable"
+                    or entry.get("type") != "audio"
+                    or entry.get("item") != "station"
+                ):
+                    continue
+                url = entry["URL"]
+                streams = cls.get_stream_urls(url, session=sess, timeout=timeout)
+            except TuneInError as exc:
                 errors.append(exc)
                 LOG.warning("no stream for %r: %s", entry.get("text"), exc)
                 continue
-            if streams and not any(stream.get("url") for stream in streams):
-                errors.append(TuneInError(f"no stream of {entry.get('text')!r} has a url"))
-                LOG.warning("%s", errors[-1])
+            except Exception as exc:  # an entry of another shape
+                errors.append(raised(UnreadableReply, exc, "a station entry cannot be read"))
+                errors[-1].__cause__ = exc
+                LOG.warning("skipped: %s (%s)", errors[-1], type(exc).__name__)
+                continue
+            playable = [stream for stream in streams
+                        if isinstance(stream, dict) and stream.get("url")]
+            for _ in range(len(streams) - len(playable)):
+                LOG.warning("a stream of %r has no url, left out", entry.get("text"))
+            if streams and not playable:
+                errors.append(UnreadableReply(f"no stream of {entry.get('text')!r} has a url"))
                 continue
             answered = True
             # Preload Describe.ashx once per station (not per stream).
@@ -560,27 +578,13 @@ class TuneIn:
             if enrich:
                 sid = entry.get("guide_id") or entry.get("preset_id")
                 if sid:
-                    try:
-                        r = sess.get(
-                            cls.describe_url,
-                            params={"id": sid, "render": "json"},
-                            timeout=10,
-                        )
-                        r.raise_for_status()
-                        body = r.json().get("body") or []
-                        if body:
-                            details = body[0]
-                    except Exception:
-                        details = {}
-            for stream in streams:
-                if not stream.get("url"):
-                    LOG.warning("a stream of %r has no url, left out", entry.get("text"))
-                    continue
+                    details = _details(sess, cls.describe_url, sid, entry.get("text"), timeout)
+            for stream in playable:
                 raw = {
                     "stream": stream["url"],
                     "bitrate": stream.get("bitrate"),
                     "media_type": stream.get("media_type"),
-                    "url": entry["URL"],
+                    "url": url,
                     "title": entry.get("current_track") or entry.get("text"),
                     "artist": entry.get("text"),
                     "description": entry.get("subtext"),
