@@ -165,7 +165,8 @@ def test_a_reply_over_a_limit_of_python_is_unreadable(call, content):
     error = raised(call, reply(content=content))
     assert type(error).__name__ == "UnreadableReply"
     assert isinstance(error, (ValueError, RecursionError))
-    assert error.__cause__ is not None
+    # Python 3.14 reads deep nesting: then no parser error is the cause
+    assert error.__cause__ is not None or content.startswith(b"[")
 
 
 @pytest.mark.parametrize("call", CALLS)
