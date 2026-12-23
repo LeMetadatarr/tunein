@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.7a1](https://github.com/LeMetadatarr/tunein/tree/0.1.7a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.6a1...0.1.7a1)
+
+**Merged pull requests:**
+
+- fix: raise the error classes of the client contract [\#47](https://github.com/LeMetadatarr/tunein/pull/47) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.6a1](https://github.com/LeMetadatarr/tunein/tree/0.1.6a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.5a1...0.1.6a1)
