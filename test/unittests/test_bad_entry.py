@@ -14,6 +14,9 @@ class Reply:
 
 
 class Site:
+    def post(self, url, **kwargs):
+        return self.get(url)
+
     def get(self, url, **kwargs):
         if "Tune.ashx" in url:
             return Reply([{"bitrate": 1}, {"url": "http://a"},
