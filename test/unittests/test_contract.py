@@ -159,9 +159,8 @@ def test_an_html_page_is_unavailable(call, status):
 @pytest.mark.parametrize("call", CALLS)
 @pytest.mark.parametrize("content", [
     b'{"body": [' + b"1" * 5000 + b"]}",
-    b'{"body": [{"bitrate": Infinity, "url": "http://s"}]}',
     b"[" * 100000 + b"]" * 100000,
-], ids=["huge-integer", "infinity", "deep"])
+], ids=["huge-integer", "deep"])
 def test_a_reply_over_a_limit_of_python_is_unreadable(call, content):
     error = raised(call, reply(content=content))
     assert type(error).__name__ == "UnreadableReply"
@@ -265,3 +264,114 @@ def test_fuzz_over_the_saved_replies():
                 found.station_id, found.title, found.stream
         except TuneInError:
             pass
+
+
+def test_a_number_that_is_not_finite_does_not_cost_the_search():
+    session = Session(found={"body": [station(reliability=float("nan"))]},
+                      tune={"body": [{"url": "http://s", "bitrate": float("inf")}]})
+    assert [s.bit_rate for s in TuneIn.search("x", session=session)] == [float("inf")]
+
+
+class OldStreams(TuneIn):
+    """A subclass from before ``timeout``."""
+
+    @classmethod
+    def get_stream_urls(cls, url, session=None):
+        return [{"url": "http://own"}]
+
+
+class OldListings(TuneIn):
+    @classmethod
+    def search(cls, query, enrich=False, session=None):
+        return ["own search"]
+
+    @classmethod
+    def featured(cls, enrich=False, session=None):
+        return ["own featured"]
+
+    @classmethod
+    def get_stream_urls(cls, url, session=None):
+        return ["own streams"]
+
+
+def test_an_override_of_get_stream_urls_without_a_time_limit_still_works():
+    assert [s.stream for s in OldStreams.search("x", session=Session())] == ["http://own"]
+    found = OldStreams.featured(session=Session({"body": [{"children": [station()]}]}))
+    assert [s.stream for s in found] == ["http://own"]
+
+
+def test_the_methods_of_a_client_accept_overrides_without_a_time_limit():
+    client = OldListings(session=Session())
+    assert client.search_stations("x") == ["own search"]
+    assert client.featured_stations() == ["own featured"]
+    assert client.stream_urls(TUNE) == ["own streams"]
+
+
+@pytest.mark.parametrize("call", CALLS)
+@pytest.mark.parametrize("status", [0, 200])
+def test_a_transport_error_with_a_reply_of_no_error_status(call, status):
+    class CurlLike(OSError):
+        __module__ = "curl_cffi.requests.exceptions"
+
+    first = CurlLike(18, "cut")
+    first.response = reply(status)
+    error = raised(call, first)
+    assert type(error).__name__ == "Unavailable" and error.status is None
+    assert isinstance(error, CurlLike) and str(status) not in str(error)
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_transport_error_keeps_its_errno(call):
+    first = ConnectionRefusedError(111, "Connection refused")
+    error = raised(call, first)
+    assert isinstance(error, ConnectionRefusedError)
+    for twin in (error, pickle.loads(pickle.dumps(error)), copy.copy(error)):
+        assert (twin.errno, twin.strerror) == (111, "Connection refused")
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_challenge_of_the_session_is_still_that_error(call):
+    first = RuntimeError("bot challenge served")
+    error = raised(call, first)
+    assert type(error).__name__ == "Unavailable"
+    assert isinstance(error, RuntimeError) and error.__cause__ is first
+
+
+def test_a_challenge_at_the_streams_is_not_a_bad_entry():
+    with pytest.raises(TuneInError) as info:
+        TuneIn.search("x", session=Session(tune=RuntimeError("bot challenge served")))
+    assert type(info.value).__name__ == "Unavailable"
+    assert "entry" not in str(info.value)
+
+
+class NoHeaders:
+    status_code = 403
+
+    def raise_for_status(self):
+        raise requests.HTTPError("403", response=self)
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_reply_without_headers_is_still_an_http_error(call):
+    class Bare(Session):
+        def _answer(self, answer):
+            return answer
+
+    answer = NoHeaders()
+    with pytest.raises(requests.HTTPError) as info:
+        CALLS[call](Bare(answer, answer))
+    assert info.value.status == 403
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_retry_after_that_is_not_a_number(call):
+    error = raised(call, reply(429, headers={"Retry-After": "\u00b2"}))
+    assert type(error).__name__ == "Unavailable" and error.retry_after is None
+
+
+def test_a_search_warns_once_about_details(caplog):
+    session = Session({"body": [station("a"), station("b"), station("c")]},
+                      describe=requests.ConnectionError("down"))
+    with caplog.at_level(logging.WARNING):
+        assert len(TuneIn.search("x", session=session, enrich=True)) == 3
+    assert len(caplog.records) == 1 and "3" in caplog.text
