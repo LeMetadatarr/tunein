@@ -11,9 +11,9 @@ see: dataset.md
 
 | Call | Result |
 | :--- | :--- |
-| `TuneIn.search(query, enrich=False, session=None)` | A list of `TuneInStation` |
-| `TuneIn.featured(enrich=False, session=None)` | The local stations that TuneIn picks for your IP address |
-| `TuneIn.get_stream_urls(url, session=None)` | The stream entries of a `Tune.ashx` URL, as dicts |
+| `TuneIn.search(query, enrich=False, session=None, timeout=10)` | A list of `TuneInStation` |
+| `TuneIn.featured(enrich=False, session=None, timeout=10)` | The local stations that TuneIn picks for your IP address |
+| `TuneIn.get_stream_urls(url, session=None, timeout=10)` | The stream entries of a `Tune.ashx` URL, as dicts |
 
 The same three are methods of a client object: `search_stations(query, enrich=False)`, `featured_stations(enrich=False)` and `stream_urls(url)`.
 
@@ -56,16 +56,13 @@ A made-up show | Local Demo
 
 | Case | Result |
 | :--- | :--- |
-| The list request fails with an HTTP error status | `requests.HTTPError` |
-| The list reply reports an error or holds no result list | `tunein.TuneInError` |
-| The list reply is not JSON | `requests.exceptions.JSONDecodeError` |
 | No station matches | `[]` |
-| A connection error on the list request | A `requests` exception |
+| A request fails, or a reply cannot be read | A subclass of `TuneInError`: see [Errors](errors.md) |
 | The stream request fails for some stations | Those stations are left out, and a warning is logged |
-| The stream requests fail for all stations | The exception of the first one |
-| A details request fails | The station has no details |
+| The stream requests fail for all stations | The error of the first one |
+| A details request fails | The station has no details, and a warning is logged |
 
-Every request has a timeout of 10 seconds.
+Every request has a time limit of 10 seconds. Set it with `timeout=` on `search`, `featured`, `get_stream_urls`, `enrich` or `TuneIn(...)`.
 
 ## Sessions and proxies
 
@@ -85,7 +82,7 @@ print(client.search_stations("demo radio"))
 [Demo Radio]
 ```
 
-The extra `stealth` installs `curl_cffi`. With `TUNEIN_TRANSPORT=curl_cffi`, each call without a session uses a `curl_cffi` session that imitates Chrome, and so does the command. The exceptions of that session are `curl_cffi.requests.exceptions` classes, not `requests` classes.
+The extra `stealth` installs `curl_cffi`. With `TUNEIN_TRANSPORT=curl_cffi`, each call without a session uses a `curl_cffi` session that imitates Chrome, and so does the command. An error of that session is a `tunein` class that is also the `curl_cffi.requests.exceptions` class that the session raised.
 
 ---
 [← Prev](index.md) · [Home](index.md) · [Next →](dataset.md)

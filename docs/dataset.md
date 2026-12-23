@@ -9,7 +9,7 @@ see: api.md
 
 ## Details
 
-`enrich=True` on a search, or `station.enrich()` on one station, reads `Describe.ashx` and adds what TuneIn has to `station.raw`: for example `genre_name`, `language`, `location`, `call_sign`, `slogan`, `frequency`, `band`, `twitter_id`, `is_music`, `has_schedule`, `content_classification` and `tunein_url`. A value that the station already has stays. A failed details request raises nothing.
+`enrich=True` on a search, or `station.enrich()` on one station, reads `Describe.ashx` and adds what TuneIn has to `station.raw`: for example `genre_name`, `language`, `location`, `call_sign`, `slogan`, `frequency`, `band`, `twitter_id`, `is_music`, `has_schedule`, `content_classification` and `tunein_url`. A value that the station already has stays. A failed details request raises nothing and logs a warning.
 
 ```python
 from tunein import TuneIn
