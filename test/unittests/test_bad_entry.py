@@ -1,5 +1,7 @@
 """A stream entry that lacks a field does not lose the search."""
-from tunein import TuneIn
+import pytest
+
+from tunein import TuneIn, TuneInError
 
 
 class Reply:
@@ -28,3 +30,15 @@ class Site:
 def test_a_bad_stream_entry_is_left_out():
     found = list(TuneIn.search("x", session=Site(), enrich=False))
     assert [(s.stream, s.media_type) for s in found] == [("http://a", None), ("http://b", "mp3")]
+
+
+class NoUrl(Site):
+    def get(self, url, **kwargs):
+        if "Tune.ashx" in url:
+            return Reply([{"bitrate": 1}, {"url": ""}])
+        return super().get(url)
+
+
+def test_a_search_with_no_playable_stream_raises():
+    with pytest.raises(TuneInError, match="url"):
+        list(TuneIn.search("x", session=NoUrl(), enrich=False))
