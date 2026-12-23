@@ -23,7 +23,7 @@ Homepage = "https://github.com/LeMetadatarr/tunein"
 tunein = "tunein.cli:main"
 
 [project.optional-dependencies]
-test = ["pytest", "vcrpy", "pytest-vcr"]
+test = ["pytest", "vcrpy", "pytest-vcr", "harvestkit>=0.3.1a1"]
 stealth = ["curl-cffi"]
 
 [tool.setuptools.dynamic]
