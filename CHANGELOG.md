@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.9a1](https://github.com/LeMetadatarr/tunein/tree/0.1.9a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.8a1...0.1.9a1)
+
+**Merged pull requests:**
+
+- fix: keep errno in a copy of an error from a plain OSError [\#51](https://github.com/LeMetadatarr/tunein/pull/51) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.8a1](https://github.com/LeMetadatarr/tunein/tree/0.1.8a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.7a1...0.1.8a1)
