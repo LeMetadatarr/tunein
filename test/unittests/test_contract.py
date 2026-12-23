@@ -455,3 +455,11 @@ def test_a_station_with_a_wrong_url_is_an_unreadable_reply():
 def test_the_text_of_an_error_is_the_message(call, first):
     error = raised(call, first)
     assert str(error).endswith(f": {type(first).__name__}")
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_plain_os_error_keeps_its_errno_in_a_copy(call):
+    error = raised(call, OSError(5, "Input/output error"))
+    for twin in (error, pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+        assert type(twin) is type(error) and str(twin) == str(error)
+        assert (twin.errno, twin.strerror) == (5, "Input/output error")
