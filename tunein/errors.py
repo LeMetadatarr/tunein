@@ -108,7 +108,8 @@ def ask(what: str, send, url: str, **kwargs):
             if not _is_transport(exc):
                 raise
             raise raised(Unavailable, exc, f"{what}: {type(exc).__name__}") from exc
-        html = "html" in response.headers.get("Content-Type", "")
+        html = ("html" in response.headers.get("Content-Type", "")
+                or _is_block_page(response))
         kind = AccessDenied if status in (401, 403) and not html else Unavailable
         raise raised(kind, exc, f"{what}: HTTP {status}", status=status,
                      response=response,
