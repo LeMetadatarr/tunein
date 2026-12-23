@@ -93,3 +93,20 @@ def test_the_command_line_prints_a_station_without_a_subtitle(fmt, monkeypatch, 
     with patch("tunein.requests.post", session.post), patch("tunein.requests.get", session.get):
         main()
     assert "a" in capsys.readouterr().out
+
+
+def test_a_stream_without_a_bit_rate_is_kept():
+    class NoBitrate(Session):
+        def get(self, url, **kwargs):
+            return reply({"body": [{"url": "http://stream", "media_type": "mp3"}]})
+
+    assert [s.bit_rate for s in TuneIn.search("x", session=NoBitrate([entry("a")]))] == [None]
+
+
+def test_the_cli_sorts_equal_matches_when_one_has_no_bit_rate(monkeypatch, capsys):
+    stations = [tunein.TuneInStation({"title": "a", "artist": "x", "bitrate": rate, "query": "x"})
+                for rate in (None, 128)]
+    monkeypatch.setattr(TuneIn, "search", lambda self, query: stations)
+    monkeypatch.setattr(sys, "argv", ["tunein", "search", "x", "--format", "json"])
+    main()
+    assert [s["bit_rate"] for s in json.loads(capsys.readouterr().out)] == [128, None]

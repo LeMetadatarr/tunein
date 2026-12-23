@@ -571,7 +571,7 @@ class TuneIn:
             for stream in streams:
                 raw = {
                     "stream": stream["url"],
-                    "bitrate": stream["bitrate"],
+                    "bitrate": stream.get("bitrate"),
                     "media_type": stream["media_type"],
                     "url": entry["URL"],
                     "title": entry.get("current_track") or entry.get("text"),
