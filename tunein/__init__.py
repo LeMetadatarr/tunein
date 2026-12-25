@@ -398,25 +398,16 @@ class TuneInStation:
         lang_raw = str(self.raw.get("language") or "")
         language = _language_to_iso(lang_raw) if lang_raw else ""
 
-        # Country lives in the per-MediaType slot (broadcaster_country for
-        # RADIO/TV), not a flat `country` field — route it there.
-        media_type = self._resolve_media_type()
-        country_kwargs: dict[str, str] = {}
-        if country:
-            from mediavocab.models.work import COUNTRY_SLOT_FOR
-            slot = COUNTRY_SLOT_FOR.get(media_type, "broadcaster_country")
-            country_kwargs[slot] = country
-
         work = Work(
             title=self.title,
-            media_type=media_type,
+            media_type=self._resolve_media_type(),
             language=language,
+            country=country,
             content_genres=content_genres,
             programme_format=programme_format,
             aka=aka,
             external_ids=dict(external_ids),
             extra=extra,
-            **country_kwargs,
         )
 
         # --- Release fields -------------------------------------------
