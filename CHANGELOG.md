@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.10a2](https://github.com/LeMetadatarr/tunein/tree/0.1.10a2) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.10a1...0.1.10a2)
+
+**Merged pull requests:**
+
+- test: read the one country field [\#56](https://github.com/LeMetadatarr/tunein/pull/56) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.10a1](https://github.com/LeMetadatarr/tunein/tree/0.1.10a1) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/tunein/compare/0.1.9a1...0.1.10a1)
